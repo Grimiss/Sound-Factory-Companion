@@ -1,4 +1,4 @@
-import { AudioClient } from './audio/client.js?v=06';
+import { AudioClient } from './audio/client.js?v=15';
 import { factory, validatePatch } from './presets.js';
 import { specs, fromUnit, toUnit } from './parameters.js';
 const $=id=>document.getElementById(id);
@@ -10,7 +10,7 @@ let starting=null;
 $('keys').addEventListener('contextmenu',e=>e.preventDefault());
 $('keys').addEventListener('selectstart',e=>e.preventDefault());
 const audio=new AudioClient(s=>{if(s.type==='error'){error(s.message);return;}if(s.type==='state'&&performance.now()-last>250){last=performance.now();$('status').textContent='Audio on · '+s.voices+' voices · '+audio.context.sampleRate+' Hz';$('keyStatus').textContent=$('status').textContent;}});
-async function start(){if(starting)return starting;starting=(async()=>{if(!audio.node){await audio.start();audio.send({type:'patch',patch});}else await audio.start();$('start').textContent='Audio enabled';$('status').textContent='Audio '+audio.context.state+' · '+audio.context.sampleRate+' Hz';$('keyStatus').textContent=$('status').textContent;})();try{await starting;}finally{starting=null;}}
+async function start(){if(starting)return starting;starting=(async()=>{if(!audio.node){await audio.start();audio.send({type:'patch',patch});audio.send({type:'diagnostic',value:diagnostic});}else await audio.start();$('start').textContent='Audio enabled';$('status').textContent='Audio '+audio.context.state+' · '+audio.context.sampleRate+' Hz';$('keyStatus').textContent=$('status').textContent;})();try{await starting;}finally{starting=null;}}
 function error(e){$('status').textContent=$('keyStatus').textContent=String(e?.message||e);}
 $('start').onclick=()=>start().catch(error);
 function panic(){audio.send({type:'panic'});held.clear();pointers.clear();document.querySelectorAll('.key').forEach(k=>k.classList.remove('active'));}
@@ -55,4 +55,6 @@ $('hold').onclick=()=>{hold=!hold;$('hold').textContent=hold?'Hold on':'Hold off
 document.addEventListener('visibilitychange',()=>{if(document.hidden)panic();});
 $('save').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(patch,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='sf-poly-lite.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 $('load').onclick=()=>$('file').click();$('file').onchange=async()=>{try{const raw=JSON.parse(await $('file').files[0].text());const p=validatePatch(raw);if(['straight','dotted','triplet'].includes(raw.arp?.timing))p.arp.timing=raw.arp.timing;apply(p);$('preset').selectedIndex=-1;}catch(e){error(e);}finally{$('file').value='';}};
+const diagnostic={};
+const diag=document.createElement('div');diag.className='control-group';diag.innerHTML='<h2>Diagnostic bypass (temporary)</h2><small>Checked = bypassed. Preset values are unchanged. Release notes before switching.</small><div class="bar"></div>';for(const [k,name] of [['lfo','LFO'],['drift','Analog drift'],['chorus','Chorus'],['delay','Delay'],['reverb','Reverb'],['phaser','Phaser']]){const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';label.append(box,document.createTextNode(' '+name));diag.querySelector('.bar').append(label);box.onchange=()=>{diagnostic[k]=box.checked;audio.send({type:'diagnostic',value:{...diagnostic}});};}$('controls').prepend(diag);
 keys();apply(patch);

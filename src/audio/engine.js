@@ -48,6 +48,7 @@ export class SynthEngine {
     this.target = { ...defaults };
     this.keys = Object.keys(defaults);
     this.smooth = 1 - Math.exp(-8 / (sr * 0.012));
+    this.filterSmooth = 1 - Math.exp(-8 / (sr * 0.045));
     this.voices = Array.from({ length: 12 }, (_, i) => new Voice(sr, i));
     this.fx = new Effects(sr);
     this.events = [];
@@ -563,7 +564,7 @@ export class SynthEngine {
     if ((this.frame & 7) === 0)
       for (const k of this.keys)
         this.p[k] = k === "filterModel" ? this.target[k] :
-          this.p[k] + (this.target[k] - this.p[k]) * this.smooth;
+          this.p[k] + (this.target[k] - this.p[k]) * ((k === 'cutoff' || k === 'resonance') ? this.filterSmooth : this.smooth);
     const p = this.p;
     // Keep original waveform indices 0-2; new bipolar ramps are 3/4,
     // sample-and-hold is 5, with a new random value only at cycle wrap.

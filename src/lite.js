@@ -1,4 +1,4 @@
-import { AudioClient } from './audio/client.js?v=04';
+import { AudioClient } from './audio/client.js?v=05';
 import { factory, validatePatch } from './presets.js';
 import { specs, fromUnit, toUnit } from './parameters.js';
 const $=id=>document.getElementById(id);

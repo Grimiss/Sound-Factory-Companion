@@ -1,4 +1,4 @@
-import { AudioClient } from './audio/client.js?v=06';
+import { AudioClient } from './audio/client.js?v=07';
 import { factory, validatePatch } from './presets.js';
 import { specs, fromUnit, toUnit } from './parameters.js';
 const $=id=>document.getElementById(id);
@@ -13,12 +13,12 @@ async function start(){if(starting)return starting;starting=(async()=>{if(!audio
 function error(e){$('status').textContent=$('keyStatus').textContent=String(e.message||e);}
 $('start').onclick=()=>start().catch(error);
 function panic(){audio.send({type:'panic'});held.clear();pointers.clear();document.querySelectorAll('.key').forEach(k=>k.classList.remove('active'));}
-function apply(p){pendingParams.clear();panic();patch=structuredClone(p);audio.send({type:'patch',patch});for(const [k,{input,out}] of sliders){input.value=toUnit(k,patch.params[k]);out.textContent=Number(patch.params[k]).toFixed(2);}}
+function apply(p){pendingParams.clear();panic();patch=structuredClone(p);audio.send({type:'patch',patch});for(const [k,{input,out}] of sliders){input.value=toUnit(k,patch.params[k]);out.textContent=k==='arpRate'?Math.round(patch.params[k]*15)+' BPM':Number(patch.params[k]).toFixed(2);}syncArp();}
 factory.forEach((p,i)=>$('preset').add(new Option(p.name,i)));
 $('preset').onchange=()=>apply(factory[+$('preset').value]);
 const pendingParams=new Map();let paramTimer=null;
 function queueParam(k,v){pendingParams.set(k,v);if(paramTimer===null)paramTimer=setTimeout(()=>{paramTimer=null;for(const [k,v] of pendingParams)audio.send({type:'param',k,v});pendingParams.clear();},33);}
-const editable=new Map([['mix1','Oscillator 1'],['mix2','Oscillator 2'],['mixSub','Sub'],['cutoff','Cutoff'],['resonance','Resonance'],['ampA','Attack'],['ampD','Decay'],['ampS','Sustain'],['ampR','Release'],['analogDetune','Age Drift'],['chorusMix','Chorus'],['delayMix','Delay'],['reverbMix','Reverb'],['tone','Tone'],['volume','Volume']]);
+const editable=new Map([['mix1','Oscillator 1'],['mix2','Oscillator 2'],['mixSub','Sub'],['cutoff','Cutoff'],['resonance','Resonance'],['ampA','Attack'],['ampD','Decay'],['ampS','Sustain'],['ampR','Release'],['analogDetune','Age Drift'],['chorusMix','Chorus'],['delayMix','Delay'],['reverbMix','Reverb'],['tone','Tone'],['volume','Volume'],['arpRate','Tempo'],['arpGate','Gate'],['arpSwing','Swing'],['arpChance','Chance'],['arpEvolve','Evolve']]);
 const groups=[
  ['Voice & circuit',/^(level|enable|character|analog|grit|voiceMode|width)/],
  ['Oscillators',/^(osc|wave|mix|subOct|pw|sync|polyMod|tune)/],
@@ -34,10 +34,15 @@ const groups=[
 ];
 const seen=new Set();
 function addGroup(name,keys){if(!keys.length)return;const group=document.createElement('div');group.className='control-group';const heading=document.createElement('h2');heading.textContent=name;group.append(heading);const grid=document.createElement('div');grid.className='controls';group.append(grid);$('controls').append(group);
-for(const k of keys){seen.add(k);const label=document.createElement('label'),input=document.createElement('input'),out=document.createElement('output');const active=editable.has(k);label.textContent=editable.get(k)||k.replace(/([a-z])([A-Z])/g,'$1 $2');label.className=active?'':'locked';input.type='range';input.min=0;input.max=1;input.step=.001;input.disabled=!active;input.setAttribute('aria-label',label.textContent+(active?'':' (desktop control)'));label.append(input,out);grid.append(label);sliders.set(k,{input,out});if(active)input.oninput=()=>{const v=fromUnit(k,+input.value);patch.params[k]=v;out.textContent=v.toFixed(2);queueParam(k,v);};}}
+for(const k of keys){seen.add(k);const label=document.createElement('label'),input=document.createElement('input'),out=document.createElement('output');const active=editable.has(k);label.textContent=editable.get(k)||k.replace(/([a-z])([A-Z])/g,'$1 $2');label.className=active?'':'locked';input.type='range';input.min=0;input.max=1;input.step=.001;input.disabled=!active;input.setAttribute('aria-label',label.textContent+(active?'':' (desktop control)'));label.append(input,out);grid.append(label);sliders.set(k,{input,out});if(active)input.oninput=()=>{const v=fromUnit(k,+input.value);patch.params[k]=v;out.textContent=k==='arpRate'?Math.round(v*15)+' BPM':v.toFixed(2);if(k==='arpRate')patch.arp.rate=v;queueParam(k,v);};}}
 for(const [name,re] of groups)addGroup(name,Object.keys(specs).filter(k=>!seen.has(k)&&re.test(k)));
 addGroup('Other parameters',Object.keys(specs).filter(k=>!seen.has(k)));
-const extra=document.createElement('div');extra.className='control-group locked';extra.innerHTML='<h2>Desktop performance editors</h2><div class="bar"><button disabled>ARP mode / range / clock</button><button disabled>Automation editor</button><button disabled>MIDI settings</button></div>'; $('controls').append(extra);
+const arpPanel=document.createElement('div');arpPanel.className='control-group';arpPanel.innerHTML='<h2>Arpeggiator performance</h2><div class="bar"><button id="arpOn">ARP off</button><label>Mode<select id="arpMode"><option>up</option><option>down</option><option>pendulum</option><option>random</option><option>played</option><option>walk</option></select></label><label>Octaves<select id="arpRange"><option>1</option><option>2</option><option>3</option><option>4</option></select></label><label>Division<select id="arpDivision"><option value="4">1/4</option><option value="8">1/8</option><option value="16">1/16</option><option value="32">1/32</option></select></label><label>Timing<select id="arpTiming"><option>straight</option><option>dotted</option><option>triplet</option></select></label></div><small>Use keyboard Hold to latch notes.</small>'; $('controls').prepend(arpPanel);
+function syncArp(){const a=patch.arp;$('arpOn').textContent=a.on?'ARP on':'ARP off';$('arpOn').classList.toggle('active',!!a.on);$('arpMode').value=a.mode;$('arpRange').value=a.range;$('arpDivision').value=a.division;$('arpTiming').value=a.timing||'straight';}
+function arpChange(value){Object.assign(patch.arp,value);audio.send({type:'arp',value});syncArp();}
+$('arpOn').onclick=()=>arpChange({on:!patch.arp.on,clock:'internal'});
+for(const [id,k,num] of [['arpMode','mode',false],['arpRange','range',true],['arpDivision','division',true],['arpTiming','timing',false]])$(id).onchange=()=>arpChange({[k]:num?+$(id).value:$(id).value});
+const extra=document.createElement('div');extra.className='control-group locked';extra.innerHTML='<h2>Desktop performance editors</h2><div class="bar"><button disabled>External MIDI clock</button><button disabled>Automation editor</button><button disabled>MIDI settings</button></div>'; $('controls').append(extra);
 function keys(){panic();$('keys').replaceChildren();$('oct').textContent='C'+(octave/12-1);for(let n=0;n<13;n++){const note=octave+n,b=document.createElement('button');b.className='key'+([1,3,6,8,10].includes(n)?' black':'');b.textContent=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B','C'][n];$('keys').append(b);
 b.onpointerdown=async e=>{e.preventDefault();b.setPointerCapture(e.pointerId);const id='touch'+(++serial);if(hold&&held.has(note)){audio.send({type:'off',id:held.get(note)});held.delete(note);b.classList.remove('active');return;}pointers.set(e.pointerId,{id,note,b});try{await start();if(!pointers.has(e.pointerId))return;held.set(note,id);b.classList.add('active');audio.send({type:'on',id,note,velocity:.8});}catch(err){error(err);}};
 const release=e=>{const p=pointers.get(e.pointerId);if(!p)return;pointers.delete(e.pointerId);if(!hold){audio.send({type:'off',id:p.id});held.delete(p.note);p.b.classList.remove('active');}};b.onpointerup=release;b.onpointercancel=release;b.onlostpointercapture=release;

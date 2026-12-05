@@ -555,7 +555,8 @@ export class Effects {
       f = i - j;
     return b[j] * (1 - f) + b[(j + 1) % b.length] * f;
   }
-  tick(l, r, p, lfo=0) {
+  tick(l, r, p, lfo=0, diagnostic={}) {
+    if (!diagnostic.chorus) {
     const mode = Math.round(p.chorusMode);
     this.chorusEnable += ((mode && (p.chorusOn ?? 1) >= .5 ? 1 : 0) - this.chorusEnable) * 0.002;
     this.phase =
@@ -577,6 +578,8 @@ export class Effects {
       else l = x;
     }
     this.cpos = (this.cpos + 1) % 4096;
+    }
+    if (!diagnostic.delay) {
     // Retain the optional dotted-delay setting without changing normal timing.
     const effectiveDelay=p.delayDotted>=.5?Math.min(2.85,p.delayTime*1.5):p.delayTime;
     this.time += (effectiveDelay - this.time) * 0.00003;
@@ -587,6 +590,9 @@ export class Effects {
     this.pos = (this.pos + 1) % this.delay[0].length;
     l += dl * p.delayMix * (p.delayOn ?? 1);
     r += dr * p.delayMix * (p.delayOn ?? 1);
+    }
+    let rl=0, rr=0;
+    if (!diagnostic.reverb) {
     let input = (l + r) * 0.25;
     for (let i = 0; i < 2; i++) {
       const b = this.allpass[i],
@@ -596,8 +602,7 @@ export class Effects {
       input = v - input * 0.55;
       this.apos[i] = (j + 1) % b.length;
     }
-    let rl = 0,
-      rr = 0;
+
     for (let i = 0; i < 8; i++) {
       const b = this.rv[i],
         j = this.rpos[i],
@@ -607,6 +612,7 @@ export class Effects {
       this.rpos[i] = (j + 1) % b.length;
       if (i < 4) rl += v * 0.25;
       else rr += v * 0.25;
+    }
     }
     const dryL=l+rl*p.reverbMix*(p.reverbOn??1),
           dryR=r+rr*p.reverbMix*(p.reverbOn??1);
@@ -620,6 +626,8 @@ export class Effects {
           xr=dryR+this.bassShelfState[1]*boostGain;
     // Phase-45-inspired two-stage all-pass sweep. No feedback or
     // allocations; equal dry + phase-shifted signal creates broad notches.
+    let phasedL=xl, phasedR=xr;
+    if (!diagnostic.phaser) {
     this.phaseWet += (((p.phaseOn||0)>=.5 ? clamp(p.phaseMix,0,1) : 0)-this.phaseWet)*.0004;
     const phaseRate=clamp((p.phaseSpeed||.25)*Math.pow(2,lfo*(p.lfoInvertPhaseSpeed>=.5?-1:1)*(p.lfoPhaseSpeed||0)*2),.01,8);
     this.phaseLfo = (this.phaseLfo + phaseRate/this.sr)%1;
@@ -640,8 +648,9 @@ export class Effects {
       this.phaseStages[1][stage]=wetR-ap*newR;
       wetL=newL;wetR=newR;
     }
-    const phasedL=xl*(1-this.phaseWet*.5)+wetL*this.phaseWet*.5;
-    const phasedR=xr*(1-this.phaseWet*.5)+wetR*this.phaseWet*.5;
+    phasedL=xl*(1-this.phaseWet*.5)+wetL*this.phaseWet*.5;
+    phasedR=xr*(1-this.phaseWet*.5)+wetR*this.phaseWet*.5;
+    }
     // Complementary ±6 dB master tilt around 900 Hz. Centre is exactly flat.
     this.toneSmoothed+=(clamp(p.tone||0,-1,1)-this.toneSmoothed)*.0004;
     const lowGain=Math.pow(10,-this.toneSmoothed*6/20);

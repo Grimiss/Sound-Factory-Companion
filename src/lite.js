@@ -1,4 +1,4 @@
-import { AudioClient } from './audio/client.js?v=07';
+import { AudioClient } from './audio/client.js?v=06';
 import { factory, validatePatch } from './presets.js';
 import { specs, fromUnit, toUnit } from './parameters.js';
 const $=id=>document.getElementById(id);
@@ -10,10 +10,10 @@ $('keys').addEventListener('contextmenu',e=>e.preventDefault());
 $('keys').addEventListener('selectstart',e=>e.preventDefault());
 const audio=new AudioClient(s=>{if(s.type==='error'){error(s.message);return;}if(s.type==='state'&&performance.now()-last>250){last=performance.now();$('status').textContent='Audio on · '+s.voices+' voices · '+audio.context.sampleRate+' Hz';$('keyStatus').textContent=$('status').textContent;}});
 async function start(){if(starting)return starting;starting=(async()=>{if(!audio.node){await audio.start();audio.send({type:'patch',patch});}else await audio.start();$('start').textContent='Audio enabled';$('status').textContent='Audio '+audio.context.state+' · '+audio.context.sampleRate+' Hz';$('keyStatus').textContent=$('status').textContent;})();try{await starting;}finally{starting=null;}}
-function error(e){$('status').textContent=$('keyStatus').textContent=String(e.message||e);}
+function error(e){$('status').textContent=$('keyStatus').textContent=String(e?.message||e);}
 $('start').onclick=()=>start().catch(error);
 function panic(){audio.send({type:'panic'});held.clear();pointers.clear();document.querySelectorAll('.key').forEach(k=>k.classList.remove('active'));}
-function apply(p){pendingParams.clear();panic();patch=structuredClone(p);audio.send({type:'patch',patch});for(const [k,{input,out}] of sliders){input.value=toUnit(k,patch.params[k]);out.textContent=k==='arpRate'?Math.round(patch.params[k]*15)+' BPM':Number(patch.params[k]).toFixed(2);}syncArp();}
+function apply(p){pendingParams.clear();panic();patch=structuredClone(p);audio.send({type:'patch',patch});for(const [k,{input,out}] of sliders){input.value=toUnit(k,patch.params[k]);out.textContent=k==='arpRate'?Math.round(patch.params[k]*15)+' BPM':Number(patch.params[k]).toFixed(2);}try{syncArp();}catch(e){error(e);}}
 factory.forEach((p,i)=>$('preset').add(new Option(p.name,i)));
 $('preset').onchange=()=>apply(factory[+$('preset').value]);
 const pendingParams=new Map();let paramTimer=null;
@@ -38,7 +38,7 @@ for(const k of keys){seen.add(k);const label=document.createElement('label'),inp
 for(const [name,re] of groups)addGroup(name,Object.keys(specs).filter(k=>!seen.has(k)&&re.test(k)));
 addGroup('Other parameters',Object.keys(specs).filter(k=>!seen.has(k)));
 const arpPanel=document.createElement('div');arpPanel.className='control-group';arpPanel.innerHTML='<h2>Arpeggiator performance</h2><div class="bar"><button id="arpOn">ARP off</button><label>Mode<select id="arpMode"><option>up</option><option>down</option><option>pendulum</option><option>random</option><option>played</option><option>walk</option></select></label><label>Octaves<select id="arpRange"><option>1</option><option>2</option><option>3</option><option>4</option></select></label><label>Division<select id="arpDivision"><option value="4">1/4</option><option value="8">1/8</option><option value="16">1/16</option><option value="32">1/32</option></select></label><label>Timing<select id="arpTiming"><option>straight</option><option>dotted</option><option>triplet</option></select></label></div><small>Use keyboard Hold to latch notes.</small>'; $('controls').prepend(arpPanel);
-function syncArp(){const a=patch.arp;$('arpOn').textContent=a.on?'ARP on':'ARP off';$('arpOn').classList.toggle('active',!!a.on);$('arpMode').value=a.mode;$('arpRange').value=a.range;$('arpDivision').value=a.division;$('arpTiming').value=a.timing||'straight';}
+function syncArp(){const a=patch.arp||{on:false,mode:'up',range:1,division:16,timing:'straight'};$('arpOn').textContent=a.on?'ARP on':'ARP off';$('arpOn').classList.toggle('active',!!a.on);$('arpMode').value=a.mode;$('arpRange').value=a.range;$('arpDivision').value=a.division;$('arpTiming').value=a.timing||'straight';}
 function arpChange(value){Object.assign(patch.arp,value);audio.send({type:'arp',value});syncArp();}
 $('arpOn').onclick=()=>arpChange({on:!patch.arp.on,clock:'internal'});
 for(const [id,k,num] of [['arpMode','mode',false],['arpRange','range',true],['arpDivision','division',true],['arpTiming','timing',false]])$(id).onchange=()=>arpChange({[k]:num?+$(id).value:$(id).value});
@@ -52,4 +52,4 @@ $('hold').onclick=()=>{hold=!hold;$('hold').textContent=hold?'Hold on':'Hold off
 document.addEventListener('visibilitychange',()=>{if(document.hidden)panic();});
 $('save').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(patch,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='sf-poly-lite.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 $('load').onclick=()=>$('file').click();$('file').onchange=async()=>{try{const raw=JSON.parse(await $('file').files[0].text());const p=validatePatch(raw);if(['straight','dotted','triplet'].includes(raw.arp?.timing))p.arp.timing=raw.arp.timing;apply(p);$('preset').selectedIndex=-1;}catch(e){error(e);}finally{$('file').value='';}};
-apply(patch);keys();
+keys();apply(patch);

@@ -25,7 +25,7 @@ export class AudioClient {
     const resume = this.context.resume();
     await resume;
     await this.context.audioWorklet.addModule(
-      new URL("./worklet.js?v=06", import.meta.url),
+      new URL("./worklet.js?v=15", import.meta.url),
     );
     this.node = new AudioWorkletNode(this.context, "sf-poly", {
       numberOfInputs: 0,

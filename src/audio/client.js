@@ -22,6 +22,8 @@ export class AudioClient {
   }
   async init() {
     this.context = new AudioContext({ latencyHint: "interactive" });
+    const resume = this.context.resume();
+    await resume;
     await this.context.audioWorklet.addModule(
       new URL("./worklet.js?v=20261201-final-hold", import.meta.url),
     );
@@ -31,6 +33,7 @@ export class AudioClient {
       outputChannelCount: [2],
     });
     this.node.connect(this.context.destination);
+    this.node.onprocessorerror = () => this.onstate({type:"error",message:"Audio processor stopped unexpectedly. Reload and retry."});
     this.node.port.onmessage = ({ data }) => {
       if (data.type === "snapshot") {
         this.pending.get(data.id)?.(data.state);

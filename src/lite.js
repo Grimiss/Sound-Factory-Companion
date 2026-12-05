@@ -1,4 +1,4 @@
-import { AudioClient } from './audio/client.js?v=15';
+import { AudioClient } from './audio/client.js?v=16';
 import { factory, validatePatch } from './presets.js';
 import { specs, fromUnit, toUnit } from './parameters.js';
 const $=id=>document.getElementById(id);
@@ -9,7 +9,7 @@ let last=0;
 let starting=null;
 $('keys').addEventListener('contextmenu',e=>e.preventDefault());
 $('keys').addEventListener('selectstart',e=>e.preventDefault());
-const audio=new AudioClient(s=>{if(s.type==='error'){error(s.message);return;}if(s.type==='state'&&performance.now()-last>250){last=performance.now();$('status').textContent='Audio on · '+s.voices+' voices · '+audio.context.sampleRate+' Hz';$('keyStatus').textContent=$('status').textContent;}});
+const audio=new AudioClient(s=>{if(s.type==='error'){error(s.message);return;}if(s.type==='state'&&!$('status').textContent.startsWith('DSP:')&&performance.now()-last>250){last=performance.now();$('status').textContent='Audio on · '+s.voices+' voices · '+audio.context.sampleRate+' Hz';$('keyStatus').textContent=$('status').textContent;}});
 async function start(){if(starting)return starting;starting=(async()=>{if(!audio.node){await audio.start();audio.send({type:'patch',patch});audio.send({type:'diagnostic',value:diagnostic});}else await audio.start();$('start').textContent='Audio enabled';$('status').textContent='Audio '+audio.context.state+' · '+audio.context.sampleRate+' Hz';$('keyStatus').textContent=$('status').textContent;})();try{await starting;}finally{starting=null;}}
 function error(e){$('status').textContent=$('keyStatus').textContent=String(e?.message||e);}
 $('start').onclick=()=>start().catch(error);

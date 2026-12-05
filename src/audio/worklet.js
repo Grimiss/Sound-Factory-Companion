@@ -11,7 +11,7 @@ class SFPolyProcessor extends AudioWorkletProcessor {
           id: data.id,
           state: this.engine.snapshot(),
         });
-      } else if (data.type === "panic" || data.type === "patch")
+      } else if (data.type === "panic" || data.type === "patch" || data.type === "diagnostic")
         this.engine.handle(data);
       else this.engine.schedule(data);
     };
@@ -19,7 +19,7 @@ class SFPolyProcessor extends AudioWorkletProcessor {
   process(inputs, outputs) {
     const out = outputs[0];
     if (out.length < 2) return true;
-    this.engine.render(out[0], out[1]);
+    try { this.engine.render(out[0], out[1]); } catch(e) { if(!this.reported){this.reported=true;this.port.postMessage({type:"error",message:"DSP: "+e.message});} return true; }
     if (++this.blocks % 192 === 0) {
       const e = this.engine;
       this.port.postMessage({

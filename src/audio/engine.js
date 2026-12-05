@@ -43,6 +43,7 @@ class Voice {
 export class SynthEngine {
   constructor(sr = 48000) {
     this.sr = sr;
+    this.voiceLimit = 6;
     this.frame = 0;
     this.p = { ...defaults };
     this.target = { ...defaults };
@@ -140,7 +141,7 @@ export class SynthEngine {
     if (!kinds.length) return null;
     const mode = Math.round(this.target.voiceMode);
     if (mode < 2) for (const v of this.voices) if (v.down) v.off();
-    const size = 12 / kinds.length;
+    const size = Math.floor(this.voiceLimit / kinds.length);
     let last = null;
     for (let group = 0; group < kinds.length; group++) {
       const pool = this.voices.slice(group * size, (group + 1) * size);
@@ -216,6 +217,9 @@ export class SynthEngine {
   }
   handle(e) {
     switch (e.type) {
+      case "voiceLimit":
+        if ([3,6,9,12].includes(e.value)) { this.panic(); this.voiceLimit=e.value; }
+        break;
       case "diagnostic":
         this.diagnostic = {...e.value};
         break;

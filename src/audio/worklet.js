@@ -1,4 +1,4 @@
-import { SynthEngine } from "./engine.js?v=15";
+import { SynthEngine } from "./engine.js?v=17";
 class SFPolyProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -11,7 +11,7 @@ class SFPolyProcessor extends AudioWorkletProcessor {
           id: data.id,
           state: this.engine.snapshot(),
         });
-      } else if (data.type === "panic" || data.type === "patch" || data.type === "diagnostic")
+      } else if (data.type === "panic" || data.type === "patch" || data.type === "diagnostic" || data.type === "voiceLimit")
         this.engine.handle(data);
       else this.engine.schedule(data);
     };

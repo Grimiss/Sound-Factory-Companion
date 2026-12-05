@@ -1,4 +1,4 @@
-import { SynthEngine } from "./engine.js?v=05";
+import { SynthEngine } from "./engine.js?v=06";
 class SFPolyProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -20,7 +20,7 @@ class SFPolyProcessor extends AudioWorkletProcessor {
     const out = outputs[0];
     if (out.length < 2) return true;
     this.engine.render(out[0], out[1]);
-    if (++this.blocks % 96 === 0) {
+    if (++this.blocks % 192 === 0) {
       const e = this.engine;
       this.port.postMessage({
         type: "state",

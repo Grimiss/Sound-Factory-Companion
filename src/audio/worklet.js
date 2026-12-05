@@ -1,4 +1,4 @@
-import { SynthEngine } from "./engine.js?v=20261201-final-hold";
+import { SynthEngine } from "./engine.js?v=04";
 class SFPolyProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -20,11 +20,10 @@ class SFPolyProcessor extends AudioWorkletProcessor {
     const out = outputs[0];
     if (out.length < 2) return true;
     this.engine.render(out[0], out[1]);
-    if (++this.blocks % 16 === 0) {
+    if (++this.blocks % 96 === 0) {
       const e = this.engine;
       this.port.postMessage({
         type: "state",
-        params: { ...e.target },
         arpVisualTick: e.arpVisualTick,
         arpVisualPosition: e.arpVisualPosition,
         arpVisualCount: e.arpVisualCount,
@@ -35,7 +34,6 @@ class SFPolyProcessor extends AudioWorkletProcessor {
         autoPlaying: e.autoPlaying,
         autoRecording: e.autoRecording,
         voices: e.voices.filter((v) => v.amp.stage).length,
-        voiceActivity: e.voices.map(v => v.amp.stage ? Math.max(0.08, Math.min(1, v.amp.value)) : 0),
       });
     }
     return true;

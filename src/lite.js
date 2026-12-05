@@ -13,9 +13,26 @@ function panic(){audio.send({type:'panic'});held.clear();pointers.clear();docume
 function apply(p){panic();patch=structuredClone(p);audio.send({type:'patch',patch});for(const [k,{input,out}] of sliders){input.value=toUnit(k,patch.params[k]);out.textContent=Number(patch.params[k]).toFixed(2);}}
 factory.forEach((p,i)=>$('preset').add(new Option(p.name,i)));
 $('preset').onchange=()=>apply(factory[+$('preset').value]);
-for(const [k,name] of [['mix1','Oscillator 1'],['mix2','Oscillator 2'],['mixSub','Sub'],['cutoff','Cutoff'],['resonance','Resonance'],['ampA','Attack'],['ampD','Decay'],['ampS','Sustain'],['ampR','Release'],['analogDetune','Age Drift'],['chorusMix','Chorus'],['delayMix','Delay'],['reverbMix','Reverb'],['tone','Tone'],['volume','Volume']]){
- const label=document.createElement('label'),input=document.createElement('input'),out=document.createElement('output');label.textContent=name;input.type='range';input.min=0;input.max=1;input.step=.001;label.append(input,out);$('controls').append(label);sliders.set(k,{input,out});input.oninput=()=>{const v=fromUnit(k,+input.value);patch.params[k]=v;out.textContent=v.toFixed(2);audio.send({type:'param',k,v});};
-}
+const editable=new Map([['mix1','Oscillator 1'],['mix2','Oscillator 2'],['mixSub','Sub'],['cutoff','Cutoff'],['resonance','Resonance'],['ampA','Attack'],['ampD','Decay'],['ampS','Sustain'],['ampR','Release'],['analogDetune','Age Drift'],['chorusMix','Chorus'],['delayMix','Delay'],['reverbMix','Reverb'],['tone','Tone'],['volume','Volume']]);
+const groups=[
+ ['Voice & circuit',/^(level|enable|character|analog|grit|voiceMode|width)/],
+ ['Oscillators',/^(osc|wave|mix|subOct|pw|sync|polyMod|tune)/],
+ ['Filter',/^(hpf|bassBoost|cutoff|resonance|filterModel|envAmount)/],
+ ['Filter envelope',/^filter[ADSR]$/],
+ ['Amplitude envelope',/^amp[ADSR]$/],
+ ['LFO & modulation',/^(lfo|bend|mod$)/],
+ ['Effects',/^(chorus|delay|reverb|phase)/],
+ ['Master',/^(tone|volume)/],
+ ['Arpeggiator',/^arp/],
+ ['Automation',/^auto/],
+ ['Legacy sequencer',/^seqStep/]
+];
+const seen=new Set();
+function addGroup(name,keys){if(!keys.length)return;const group=document.createElement('div');group.className='control-group';const heading=document.createElement('h2');heading.textContent=name;group.append(heading);const grid=document.createElement('div');grid.className='controls';group.append(grid);$('controls').append(group);
+for(const k of keys){seen.add(k);const label=document.createElement('label'),input=document.createElement('input'),out=document.createElement('output');const active=editable.has(k);label.textContent=editable.get(k)||k.replace(/([a-z])([A-Z])/g,'$1 $2');label.className=active?'':'locked';input.type='range';input.min=0;input.max=1;input.step=.001;input.disabled=!active;input.setAttribute('aria-label',label.textContent+(active?'':' (desktop control)'));label.append(input,out);grid.append(label);sliders.set(k,{input,out});if(active)input.oninput=()=>{const v=fromUnit(k,+input.value);patch.params[k]=v;out.textContent=v.toFixed(2);audio.send({type:'param',k,v});};}}
+for(const [name,re] of groups)addGroup(name,Object.keys(specs).filter(k=>!seen.has(k)&&re.test(k)));
+addGroup('Other parameters',Object.keys(specs).filter(k=>!seen.has(k)));
+const extra=document.createElement('div');extra.className='control-group locked';extra.innerHTML='<h2>Desktop performance editors</h2><div class="bar"><button disabled>ARP mode / range / clock</button><button disabled>Automation editor</button><button disabled>MIDI settings</button></div>'; $('controls').append(extra);
 function keys(){panic();$('keys').replaceChildren();$('oct').textContent='C'+(octave/12-1);for(let n=0;n<13;n++){const note=octave+n,b=document.createElement('button');b.className='key'+([1,3,6,8,10].includes(n)?' black':'');b.textContent=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B','C'][n];$('keys').append(b);
 b.onpointerdown=async e=>{e.preventDefault();b.setPointerCapture(e.pointerId);const id='touch'+(++serial);if(hold&&held.has(note)){audio.send({type:'off',id:held.get(note)});held.delete(note);b.classList.remove('active');return;}pointers.set(e.pointerId,{id,note,b});try{await start();if(!pointers.has(e.pointerId))return;held.set(note,id);b.classList.add('active');audio.send({type:'on',id,note,velocity:.8});}catch(err){error(err);}};
 const release=e=>{const p=pointers.get(e.pointerId);if(!p)return;pointers.delete(e.pointerId);if(!hold){audio.send({type:'off',id:p.id});held.delete(p.note);p.b.classList.remove('active');}};b.onpointerup=release;b.onpointercancel=release;b.onlostpointercapture=release;

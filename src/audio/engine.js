@@ -1,5 +1,5 @@
 import { defaults, clampParam, initialMusic } from "../parameters.js?v=20261201-final-hold";
-import { Envelope, Model, Effects, midiHz, TAU, clamp } from "./dsp.js?v=20261201-final-hold";
+import { Envelope, Model, Effects, midiHz, TAU, clamp } from "./dsp.js?v=15";
 class Voice {
   constructor(sr, i) {
     this.index = i;
@@ -216,6 +216,9 @@ export class SynthEngine {
   }
   handle(e) {
     switch (e.type) {
+      case "diagnostic":
+        this.diagnostic = {...e.value};
+        break;
       case "param":
         this.param(e.k, e.v);
         break;
@@ -566,7 +569,10 @@ export class SynthEngine {
       for (const k of this.keys)
         this.p[k] = k === "filterModel" ? this.target[k] :
           this.p[k] + (this.target[k] - this.p[k]) * ((k === 'cutoff' || k === 'resonance') ? this.filterSmooth : k === 'delayMix' ? this.delayMixSmooth : this.smooth);
+    const diagnostic=this.diagnostic||(this.diagnostic={});
     const p = this.p;
+    const savedAnalog=p.analog, savedDrift=p.analogDetune;
+    if(diagnostic.drift){p.analog=0;p.analogDetune=0;}
     // Keep original waveform indices 0-2; new bipolar ramps are 3/4,
     // sample-and-hold is 5, with a new random value only at cycle wrap.
     const deltaLfo=p.lfoRate/this.sr;
@@ -578,7 +584,7 @@ export class SynthEngine {
       this.lfoHold=this.random()*2-1;
       this.lfoHoldReady=true;
     }
-    const lfo=lw===0?Math.sin(TAU*this.lfoPhase):
+    const lfo=diagnostic.lfo?0:lw===0?Math.sin(TAU*this.lfoPhase):
       lw===1?1-4*Math.abs(this.lfoPhase-.5):
       lw===2?(this.lfoPhase<.5?1:-1):
       lw===3?(2*this.lfoPhase-1):
@@ -625,7 +631,8 @@ export class SynthEngine {
       l += vl;
       r += vr;
     }
-    this.fx.tick(l, r, p, lfo);
+    this.fx.tick(l, r, p, lfo, diagnostic);
+    p.analog=savedAnalog;p.analogDetune=savedDrift;
     this.left = Number.isFinite(this.fx.left) ? this.fx.left : 0;
     this.right = Number.isFinite(this.fx.right) ? this.fx.right : 0;
     this.frame++;

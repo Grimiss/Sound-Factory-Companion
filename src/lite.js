@@ -1,0 +1,28 @@
+import { AudioClient } from './audio/client.js';
+import { factory, validatePatch } from './presets.js';
+import { specs, fromUnit, toUnit } from './parameters.js';
+const $=id=>document.getElementById(id);
+let patch=structuredClone(factory[0]), octave=48, hold=false, serial=0;
+const held=new Map(), pointers=new Map(), sliders=new Map();
+let last=0;
+const audio=new AudioClient(s=>{if(s.type==='state'&&performance.now()-last>250){last=performance.now();$('status').textContent='Audio on · '+s.voices+' voices · '+audio.context.sampleRate+' Hz';}});
+async function start(){if(audio.node){await audio.start();return;} await audio.start();audio.send({type:'patch',patch});$('start').textContent='Audio enabled';}
+function error(e){$('status').textContent=String(e.message||e);}
+$('start').onclick=()=>start().catch(error);
+function panic(){audio.send({type:'panic'});held.clear();pointers.clear();document.querySelectorAll('.key').forEach(k=>k.classList.remove('active'));}
+function apply(p){panic();patch=structuredClone(p);audio.send({type:'patch',patch});for(const [k,{input,out}] of sliders){input.value=toUnit(k,patch.params[k]);out.textContent=Number(patch.params[k]).toFixed(2);}}
+factory.forEach((p,i)=>$('preset').add(new Option(p.name,i)));
+$('preset').onchange=()=>apply(factory[+$('preset').value]);
+for(const [k,name] of [['mix1','Oscillator 1'],['mix2','Oscillator 2'],['mixSub','Sub'],['cutoff','Cutoff'],['resonance','Resonance'],['ampA','Attack'],['ampD','Decay'],['ampS','Sustain'],['ampR','Release'],['analogDetune','Age Drift'],['chorusMix','Chorus'],['delayMix','Delay'],['reverbMix','Reverb'],['tone','Tone'],['volume','Volume']]){
+ const label=document.createElement('label'),input=document.createElement('input'),out=document.createElement('output');label.textContent=name;input.type='range';input.min=0;input.max=1;input.step=.001;label.append(input,out);$('controls').append(label);sliders.set(k,{input,out});input.oninput=()=>{const v=fromUnit(k,+input.value);patch.params[k]=v;out.textContent=v.toFixed(2);audio.send({type:'param',k,v});};
+}
+function keys(){panic();$('keys').replaceChildren();$('oct').textContent='C'+(octave/12-1);for(let n=0;n<13;n++){const note=octave+n,b=document.createElement('button');b.className='key'+([1,3,6,8,10].includes(n)?' black':'');b.textContent=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B','C'][n];$('keys').append(b);
+b.onpointerdown=async e=>{e.preventDefault();b.setPointerCapture(e.pointerId);const id='touch'+(++serial);if(hold&&held.has(note)){audio.send({type:'off',id:held.get(note)});held.delete(note);b.classList.remove('active');return;}pointers.set(e.pointerId,{id,note,b});try{await start();if(!pointers.has(e.pointerId))return;held.set(note,id);b.classList.add('active');audio.send({type:'on',id,note,velocity:.8});}catch(err){error(err);}};
+const release=e=>{const p=pointers.get(e.pointerId);if(!p)return;pointers.delete(e.pointerId);if(!hold){audio.send({type:'off',id:p.id});held.delete(p.note);p.b.classList.remove('active');}};b.onpointerup=release;b.onpointercancel=release;b.onlostpointercapture=release;
+}}
+$('down').onclick=()=>{octave=Math.max(24,octave-12);keys();};$('up').onclick=()=>{octave=Math.min(84,octave+12);keys();};
+$('hold').onclick=()=>{hold=!hold;$('hold').textContent=hold?'Hold on':'Hold off';$('hold').classList.toggle('active',hold);if(!hold)panic();};$('panic').onclick=panic;
+window.addEventListener('blur',panic);
+$('save').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(patch,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='sf-poly-lite.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('load').onclick=()=>$('file').click();$('file').onchange=async()=>{try{const raw=JSON.parse(await $('file').files[0].text());const p=validatePatch(raw);if(['straight','dotted','triplet'].includes(raw.arp?.timing))p.arp.timing=raw.arp.timing;apply(p);$('preset').selectedIndex=-1;}catch(e){error(e);}finally{$('file').value='';}};
+apply(patch);keys();
